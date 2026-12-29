@@ -56,4 +56,16 @@ export function gauges(s, showH) {
   mark('gFBox', wn.fuel); $('gFL').textContent = s.dry ? 'Empty!' : wn.fuel === 2 ? 'Low fuel!' : 'Propane'; $('gF').textContent = (s.fuel[0] + s.fuel[1]).toFixed(1); $('gFT').textContent = clock(burnLeft(s));
   s.fuel.forEach((f, i) => $('gF' + i).style.width = f / TANK_GAL * 100 + '%');
 }
+// The look ball: sky and ground as you are facing them, with a red arrow on the way you are drifting.
+export function drawGyro(yaw, pitch) {
+  const cv = $('gyro'), c = cv.getContext('2d'), W = cv.width, o = W / 2, R = o - 4, sp = Math.sin(pitch), cp = Math.cos(pitch);
+  const P = (b, e) => { const h = Math.cos(e), f = h * Math.cos(b), u = Math.sin(e); return [o + h * Math.sin(b) * R, o - (u * cp - f * sp) * R, u * sp + f * cp]; };   // b from where you face, e above the horizon
+  const line = pts => { c.beginPath(); let on = false; for (const [x, y, d] of pts) { if (d < 0) { on = false; continue; } on ? c.lineTo(x, y) : c.moveTo(x, y); on = true; } c.stroke(); };
+  c.clearRect(0, 0, W, W); c.save(); c.beginPath(); c.arc(o, o, R, 0, 7); c.clip(); c.fillStyle = '#8fc4e6'; c.fillRect(0, 0, W, W);
+  c.fillStyle = '#7fa24a'; c.beginPath(); for (let i = -18; i <= 18; i++) { const [x, y] = P(i / 18 * Math.PI / 2, 0); c.lineTo(x, y); } c.arc(o, o, R, 0, Math.PI); c.fill();
+  c.strokeStyle = 'rgba(255,255,255,.65)'; c.lineWidth = 2; for (let k = 0; k < 12; k++) line(Array.from({ length: 25 }, (_, i) => P(k * Math.PI / 6 - yaw, (i / 24 - .5) * Math.PI)));
+  c.strokeStyle = '#fffdfa'; c.lineWidth = 4; line(Array.from({ length: 73 }, (_, i) => P(i / 36 * Math.PI, 0)));
+  const a = [P(-yaw, .5), P(-yaw - .3, .02), P(-yaw + .3, .02)]; if (P(-yaw, .2)[2] > 0) { c.fillStyle = '#d63a22'; c.strokeStyle = '#fffdfa'; c.lineWidth = 3; c.beginPath(); a.forEach(p => c.lineTo(p[0], p[1])); c.closePath(); c.stroke(); c.fill(); }
+  c.restore(); c.strokeStyle = '#2a1a35'; c.lineWidth = 6; c.beginPath(); c.arc(o, o, R, 0, 7); c.stroke();
+}
 export function toast(title, text, ms = 6500) { const d = document.createElement('div'), b = document.createElement('b'); b.textContent = title; d.append(b, text); $('toasts').append(d); while ($('toasts').children.length > 2) $('toasts').firstChild.remove(); setTimeout(() => d.remove(), ms); }

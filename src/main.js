@@ -5,7 +5,7 @@ import { makeWorld } from './world.js';
 import { makeBalloon, SCHEMES } from './balloon.js';
 import { makeAudio } from './audio.js';
 import { STEPS, holdable, makeTweens } from './preflight.js';
-import { drawMap, drawLadder, gauges, clock, toast } from './hud.js';
+import { drawMap, drawLadder, gauges, clock, toast, drawGyro } from './hud.js';
 
 const $ = id => document.getElementById(id), { clamp, lerp, smooth, height } = L;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('dawndrift.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('dawndrift.' + k, JSON.stringify(v)); } catch {} } };
@@ -43,9 +43,23 @@ canvas.addEventListener('pointerdown', e => { ptr.set(e.pointerId, e); drag = { 
 canvas.addEventListener('pointermove', e => {
   if (!ptr.has(e.pointerId)) return; ptr.set(e.pointerId, e);
   if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); if (pinch) dist = clamp(dist * pinch / d, 24, 150); pinch = d; return; }
-  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag = { x: e.clientX, y: e.clientY };
-  if (view === 'basket' && phase === 'fly') { byaw -= dx * .005; bpitch = clamp(bpitch + dy * .005, -1.35, 1.4); } else { yaw += dx * .005; pitch = clamp(pitch + dy * .004, -.35, 1.4); }
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag = { x: e.clientX, y: e.clientY }; turn(dx, dy);
 });
+const inBasket = () => view === 'basket' && phase === 'fly';
+function turn(dx, dy) { home = false; if (inBasket()) { byaw -= dx * .005; bpitch = clamp(bpitch + dy * .005, -1.35, 1.4); } else { yaw += dx * .005; pitch = clamp(pitch + dy * .004, -.35, 1.4); } }
+// the gyroscope in the corner: arrows turn your head, the ball can be dragged, a click on it faces forward
+const look = { x: 0, y: 0, until: 0, down: false }; let home = false, ball = null, gyroKey = '';
+function setLook(b, on) { b.classList.toggle('held', on); if (on) { [look.x, look.y] = b.dataset.look.split(',').map(Number); look.down = true; look.until = T + .2; home = false; } else look.down = false; }
+function steerLook(dt) {
+  if (look.down || T < look.until) { const a = dt * 1.3; if (inBasket()) { byaw += look.x * a; bpitch = clamp(bpitch + look.y * a, -1.35, 1.4); } else { yaw += look.x * a; pitch = clamp(pitch - look.y * a * .8, -.35, 1.4); } }
+  if (home) { const k = 1 - Math.exp(-dt * 6), to = (v, g) => v + Math.atan2(Math.sin(g - v), Math.cos(g - v)) * k; if (inBasket()) { byaw = to(byaw, 0); bpitch = to(bpitch, -.12); home = Math.hypot(Math.sin(byaw / 2), bpitch + .12) > .003; } else { yaw = to(yaw, .62); pitch = to(pitch, .2); home = Math.hypot(Math.sin((yaw - .62) / 2), pitch - .2) > .003; } }
+  const a = inBasket() ? byaw : yaw, p = inBasket() ? bpitch : -pitch, k = a.toFixed(2) + p.toFixed(2); if (k !== gyroKey) { gyroKey = k; drawGyro(a, p); }
+}
+const gyro = $('gyro'), faceFront = () => { home = true; };
+gyro.addEventListener('pointerdown', e => { ball = { x: e.clientX, y: e.clientY, moved: 0 }; gyro.setPointerCapture(e.pointerId); });
+gyro.addEventListener('pointermove', e => { if (!ball) return; const dx = e.clientX - ball.x, dy = e.clientY - ball.y; ball.x = e.clientX; ball.y = e.clientY; ball.moved += Math.abs(dx) + Math.abs(dy); if (ball.moved > 4) turn(dx * 2.5, dy * 2.5); });
+gyro.addEventListener('pointerup', () => { if (ball && ball.moved <= 4) faceFront(); ball = null; }); gyro.addEventListener('pointercancel', () => { ball = null; });
+gyro.addEventListener('keydown', e => { if (e.key === 'Enter') faceFront(); });
 for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, e => { ptr.delete(e.pointerId); pinch = 0; const o = [...ptr.values()][0]; if (o) drag = { x: o.clientX, y: o.clientY }; });
 canvas.addEventListener('wheel', e => { e.preventDefault(); dist = clamp(dist * (1 + e.deltaY * .001), 24, 150); }, { passive: false });
 
@@ -63,7 +77,7 @@ function placeCamera(dt) {
       if (camName === 'pibal') { v1.set(-24, 3, -14); const p = pib.position; v2.set(clamp(p.x - o.x, -10, 260), clamp(p.y - o.y, 3, 400), p.z - o.z); }
       if (!calm) { drift += dt; v1.x += Math.sin(drift * .12) * (camName === 'inside' ? .3 : 1.6); v1.y += Math.sin(drift * .17) * .3; }
     }
-    const k = 1 - Math.exp(-dt * (camName === 'inside' && phase !== 'fly' ? 4 : 1.9) * (ptr.size ? 5 : 1)); cp.lerp(v1, k); ct.lerp(v2, k);
+    const k = 1 - Math.exp(-dt * (camName === 'inside' && phase !== 'fly' ? 4 : 1.9) * (ptr.size || ball || look.down || home ? 5 : 1)); cp.lerp(v1, k); ct.lerp(v2, k);
     camera.position.copy(o).add(cp); const h = height(camera.position.x, camera.position.z) + (camName === 'inside' ? .3 : 1.4); if (camera.position.y < h) camera.position.y = h;
     camera.lookAt(v2.copy(o).add(ct));
   }
@@ -97,6 +111,7 @@ function launch() {
 
 // ---------- controls ----------
 const setBurn = v => { sim.burn = v && phase === 'fly'; $('burn').classList.toggle('held', v); if (v && sim.hold !== null) toggleHold(false); }, setVent = v => { sim.vent = v && phase === 'fly'; $('vent').classList.toggle('held', v); if (v && sim.hold !== null) toggleHold(false); };
+for (const b of document.querySelectorAll('#look button')) holdable(b, () => setLook(b, true), () => setLook(b, false));
 holdable($('burn'), () => { audio.start(); setBurn(true); }, () => setBurn(false)); holdable($('vent'), () => setVent(true), () => setVent(false));
 function toggleHold(v = sim.hold === null) { if (sim.onGround && v) return; sim.hold = v ? sim.y + sim.vy * 4 : null; $('hold').setAttribute('aria-pressed', v); }
 function toggleFast(v = !fast) { fast = v; $('fast').setAttribute('aria-pressed', v); }
@@ -104,7 +119,7 @@ function toggleView() { view = view === 'outside' ? 'basket' : 'outside'; $('cam
 function toggleMute() { audio.start(); audio.mute(!audio.muted); $('mute').textContent = audio.muted ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', audio.muted); }
 function brace() { if (braced) return; braced = true; $('brace').hidden = true; audio.click(); say('Passengers', 'Knees bent, holding on. Ready!'); }
 $('hold').onclick = () => toggleHold(); $('fast').onclick = () => toggleFast(); $('cam').onclick = toggleView; $('mute').onclick = toggleMute; $('brace').onclick = brace; $('help').onclick = () => $('helpBox').showModal();
-addEventListener('click', e => { const b = e.target.closest?.('#tools button,#controls button'); if (b && e.detail) b.blur(); });
+addEventListener('click', e => { const b = e.target.closest?.('#tools button,#controls button,#look button'); if (b && e.detail) b.blur(); });
 addEventListener('keydown', e => {
   if (phase !== 'fly' || $('helpBox').open || $('log').open || e.metaKey || e.ctrlKey) return; const k = e.key.toLowerCase();
   if (k === ' ' || k === 'arrowup') { e.preventDefault(); if (document.activeElement !== document.body) document.activeElement.blur(); if (!e.repeat) setBurn(true); } else if (k === 'v' || k === 'arrowdown') { e.preventDefault(); if (!e.repeat) setVent(true); }
@@ -241,7 +256,7 @@ function tick(dt) {
   day += ((phase === 'title' ? .12 : phase === 'prep' ? .12 + stepN * .025 : clamp(.34 + simT / 560, 0, 1)) - day) * Math.min(1, dt);
   const firing = phase === 'fly' ? !!sim.firing : g.fire || (phase === 'title' && T % 9 < 1.6);
   bal.update(T, dt, firing, (dx, dz) => height(sim.x + dx, sim.z + dz) - sim.y);
-  placeCamera(dt); world.update(T, dt, camera, bal.root.position, day);
+  if (phase === 'fly') steerLook(dt); placeCamera(dt); world.update(T, dt, camera, bal.root.position, day);
   audio.update(dt, { burn: firing && phase !== 'title', fan: Math.max(bal.st.spin, g.hiss), vent: sim.vent, height: phase === 'fly' ? sim.y - height(sim.x, sim.z) : 0 });
 }
 let last = performance.now(), slow = 0, frames = 0;

@@ -92,6 +92,13 @@ button:disabled{opacity:.45;cursor:default}
 #controls #burn.off{background:#d9d2da;transform:none}
 #controls #vent.held,#controls [aria-pressed=true]{background:#bfe0f2}
 #controls #brace{background:#d8f0cf}
+#look{position:fixed;right:18px;bottom:max(22px,env(safe-area-inset-bottom));display:grid;grid-template:40px 64px 40px/40px 64px 40px;border-radius:50%}
+#look button{min-height:0;padding:0;background:none;display:grid;place-items:center;border-radius:14px}
+#look button::before{content:"";width:0;height:0;border:9px solid transparent;border-top:0;border-bottom:12px solid var(--ink)}
+#look button:nth-of-type(1){grid-area:1/2}#look button:nth-of-type(2){grid-area:2/1}#look button:nth-of-type(3){grid-area:2/3}#look button:nth-of-type(4){grid-area:3/2}
+#look button:nth-of-type(2)::before{transform:rotate(-90deg)}#look button:nth-of-type(3)::before{transform:rotate(90deg)}#look button:nth-of-type(4)::before{transform:rotate(180deg)}
+#look button:hover{background:#f2ecf2}#look button.held{background:var(--sun)}
+#gyro{grid-area:2/2;width:64px;height:64px;border-radius:50%;cursor:grab;touch-action:none}#gyro:active{cursor:grabbing}#gyro:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
 #tools{position:fixed;right:18px;top:18px;display:flex;gap:8px}
 #tools button{background:var(--paper);font-size:15px;font-weight:700;padding:6px 14px;box-shadow:0 6px 18px rgba(42,26,53,.22)}
 #tools [aria-pressed=true]{background:var(--sun)}
@@ -109,6 +116,7 @@ dialog ul{padding-left:20px;margin:14px 0 20px;display:grid;gap:8px}
 #log .notes{margin:0 0 14px}#log dd.over{color:#b32a14}
 #log .seen{margin:0 0 18px;padding-top:14px;border-top:2px solid var(--line)}
 @media(max-width:1200px){body:not(.on-ground) #toasts{bottom:150px}}
+@media(max-width:940px){#look{bottom:142px}}
 @media(max-width:1020px){#coach{top:74px;left:230px;right:318px;width:auto;min-width:0;transform:none;font-size:16px;padding:10px 14px}}
 @media(max-width:760px){
   #tools{left:10px;right:10px;top:10px;gap:6px}#tools button{flex:1;padding:4px 4px;font-size:14px}
@@ -118,9 +126,20 @@ dialog ul{padding-left:20px;margin:14px 0 20px;display:grid;gap:8px}
   #nav{right:10px;top:158px}#map{width:112px;height:157px}#ladder{width:64px;height:157px}
   #coach{top:158px;left:10px;right:196px;font-size:15px;line-height:1.25;text-align:left}
   #controls{left:10px;right:10px;transform:none;gap:8px;justify-content:center;flex-wrap:wrap-reverse}#controls button{flex:1;height:72px}#controls #burn{flex:1.5;height:92px;width:auto}#controls #brace{flex:0 0 100%;height:52px;order:5}
+  #look{right:10px;bottom:190px;grid-template:38px 46px 38px/38px 46px 38px}#gyro{width:46px;height:46px}
   #controls b{font-size:17px}body #toasts,body:not(.on-ground) #toasts{left:10px;bottom:190px}body.on-ground #toasts{top:64px;bottom:auto}
   #card{left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));width:auto;padding:14px 16px 16px;gap:9px;max-height:62%}
   #title{bottom:24px}#title p{font-size:17px}#log dl{grid-template-columns:1fr 1fr}
 }
-@media(max-height:620px) and (min-width:761px){#gauges{gap:4px;padding:8px 14px}.g:first-child b{font-size:32px}#card{max-height:calc(100% - 30px)}#controls #burn{height:84px}}
+@media(max-height:620px) and (min-width:761px){#gauges{gap:4px;padding:8px 14px}.g:first-child b{font-size:32px}#card{max-height:calc(100% - 30px)}#controls #burn{height:84px}#map{width:112px;height:157px}#ladder{width:64px;height:157px}#look{bottom:14px;grid-template:32px 46px 32px/32px 46px 32px}#gyro{width:46px;height:46px}}
+@media(max-width:760px) and (max-height:680px){#nav{transform:scale(.8);transform-origin:top right}#look{bottom:184px;grid-template:32px 46px 32px/32px 46px 32px}#toasts div:not(:last-child){display:none}}
+/* a phone held sideways: gauges in a row along the top */
+@media(max-height:480px) and (min-width:761px){
+  #gauges{width:min(430px,calc(100vw - 440px));grid-template-columns:.8fr 1.15fr 1.1fr .9fr;gap:12px;padding:7px 14px;top:12px}
+  .g{align-content:start}.g b,.g:first-child b{font-size:21px}.g span{font-size:12px;white-space:nowrap}.g i{font-size:12px}
+  .g small{display:none}.wide{display:none}.slim{display:inline}.g.fuel small{display:block;margin-top:3px;white-space:nowrap}.fuel .bar{height:5px;margin-top:3px}
+  #controls{gap:10px}#controls button{width:104px}#controls #burn{width:150px}#controls b{font-size:17px}
+  #coach{top:108px;left:18px;right:auto;width:min(430px,calc(100vw - 440px));font-size:15px;padding:8px 14px}
+  body:not(.on-ground) #toasts{bottom:120px;width:320px}body:not(.on-ground) #toasts div{font-size:14px;padding:7px 14px}#toasts div:not(:last-child){display:none}
+}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
