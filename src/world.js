@@ -172,6 +172,28 @@ function fieldThings(g) {
   return cows;
 }
 
+// Things to find on the scavenger hunt. They are put in place at the start of each flight.
+function hiddenThings(g) {
+  const cow = new THREE.Mesh(merge([[box(2.1, 1, .85), '#8b45d6', 0, 1.25], [box(.7, .6, .55), '#a266e6', 1.35, 1.5], [box(.3, .35, .4), '#f2b6d8', 1.75, 1.38], [box(.7, 1.02, .87), '#5d2a9e', -.3, 1.26], [box(.08, .22, .08), '#fff2cf', 1.3, 1.9, .2], [box(.08, .22, .08), '#fff2cf', 1.3, 1.9, -.2], [box(.2, .24, .24), '#ffc233', 1.12, 1.02],
+    ...[[-.8, -.3], [-.8, .3], [.8, -.3], [.8, .3]].map(([x, z]) => [box(.2, .85, .2), '#6f38b5', x, .42, z])]), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#3a1468', emissiveIntensity: .6 })); cow.scale.setScalar(2.3);
+  const scarecrow = new THREE.Mesh(merge([[cyl(.09, .11, 4, 6), '#6b4a30', 0, 2], [box(.14, .14, 3.2), '#6b4a30', 0, 3], [box(.5, 1.3, 1), '#c8402f', 0, 2.75], [box(.4, .42, 1), '#c8402f', 0, 3.05, .95], [box(.4, .42, 1), '#c8402f', 0, 3.05, -.95], [box(.42, .9, .8), '#3f5f8f', 0, 1.75], [box(.2, .3, .35), '#e3bd5a', 0, 3.02, 1.6], [box(.2, .3, .35), '#e3bd5a', 0, 3.02, -1.6], [ball(.42, 2), '#ef9a3c', 0, 3.85], [cyl(.75, .75, .07, 14), '#d9b04a', 0, 4.12], [cyl(.28, .42, .5, 12), '#d9b04a', 0, 4.38]]), paint()); scarecrow.scale.setScalar(1.7);
+  const heart = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+  const sh = [cow, scarecrow].map((m, i) => { const s = new THREE.Mesh(new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#141c0c', transparent: true, opacity: .4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); s.scale.set(i ? 5 : 4, 1, i ? .8 : 1.5); s.rotation.y = -Math.atan2(-SUN.z, -SUN.x); return s; });
+  g.add(cow, scarecrow, heart, ...sh);
+  const stand = (m, s, p, reach) => { m.position.set(p.x, height(p.x, p.z), p.z); const x = p.x - SUN.x * reach, z = p.z - SUN.z * reach; s.position.set(x, height(x, z) + .35, z); };
+  return {
+    cow, scarecrow, heart,
+    placeCow(p) { cow.rotation.y = hash(p.x, p.z) * 6.3; stand(cow, sh[0], p, 2.6); },
+    place(p) {
+      this.placeCow(p.cow); scarecrow.rotation.y = Math.PI; stand(scarecrow, sh[1], p.scarecrow, 5);
+      const RINGS = 14, AROUND = 64, pos = [], col = [], idx = [], pinks = ['#e8488a', '#f06ba3', '#d9367a', '#f58bb8'].map(C);
+      for (let r = 0; r <= RINGS; r++) for (let a = 0; a < AROUND; a++) { const t = a / AROUND * 6.28319, k = r / RINGS * 2.1, x = p.heart.x + (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * k, z = p.heart.z + 16 * Math.sin(t) ** 3 * k, c = pinks[Math.floor(hash(r, a) * 4)]; pos.push(x, height(x, z) + .25, z); col.push(c.r, c.g, c.b); }
+      for (let r = 0; r < RINGS; r++) for (let a = 0; a < AROUND; a++) { const i = r * AROUND + a, j = r * AROUND + (a + 1) % AROUND; idx.push(i, j, i + AROUND, j, j + AROUND, i + AROUND); }
+      const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); q.setIndex(idx); heart.material.side = THREE.DoubleSide; heart.geometry.dispose(); heart.geometry = q; heart.at = { x: p.heart.x, y: height(p.heart.x, p.heart.z), z: p.heart.z };
+    },
+  };
+}
+
 function wires(g) {
   const poles = [], pts = [];
   for (const x of L.POWER_X) for (let z = -1250; z < 1700; z += 50) {
@@ -194,7 +216,7 @@ function puffTexture() {
 export function makeWorld(scene) {
   const g = new THREE.Group(); scene.add(g);
   const ground = groundMesh(); g.add(ground);
-  const trees = plantTrees(g); buildings(g); const cows = fieldThings(g); wires(g);
+  const trees = plantTrees(g); buildings(g); const cows = fieldThings(g); wires(g); const hidden = hiddenThings(g);
 
   // sky
   const su = { top: { value: C('#3f6fb5') }, mid: { value: C('#f0a58f') }, low: { value: C('#ffd9ae') }, sun: { value: SUN } };
@@ -258,6 +280,7 @@ export function makeWorld(scene) {
   const a = new THREE.Color(), dawn = { top: C('#4b76b8'), mid: C('#e9a0a0'), low: C('#ffcf9f'), sun: C('#ffbe85') }, morn = { top: C('#3f86d6'), mid: C('#9fcbe8'), low: C('#f3e6cf'), sun: C('#ffe9c8') };
   const V = new THREE.Vector3();
   return {
+    hidden, church: { x: L.VILLAGE.x, y: height(L.VILLAGE.x, L.VILLAGE.z + 42) + 13, z: L.VILLAGE.z + 50 },
     truck, trees, geese, others, boat, cows, sun,
     update(t, dt, cam, bal, day) {
       const u = ground.material.userData.u; u.uTime.value = t; trees.update(t, cam);

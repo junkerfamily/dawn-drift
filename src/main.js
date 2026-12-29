@@ -5,6 +5,7 @@ import { makeWorld } from './world.js';
 import { makeBalloon, SCHEMES } from './balloon.js';
 import { makeAudio } from './audio.js';
 import { STEPS, holdable, makeTweens } from './preflight.js';
+import { FINDS, hideAll, cowMoves, judge } from './hunt.js';
 import { drawMap, drawLadder, gauges, clock, toast, drawGyro } from './hud.js';
 
 const $ = id => document.getElementById(id), { clamp, lerp, smooth, height } = L;
@@ -104,7 +105,7 @@ $('start').onclick = () => begin(false); $('quick').onclick = () => begin(true);
 $('skip').onclick = () => through(() => { ctl?.end?.(); ctl = null; tw.clear(); ready(); showStep(STEPS.length - 1); });
 
 function launch() {
-  if (phase !== 'prep') return; ctl?.end?.(); ctl = null; phase = 'fly'; launchedAt = T; ready(); bal.bags.forEach(b => b.visible = false); bal.rope.visible = false; for (const o of [...bal.crew, bal.fan]) scene.attach(o);
+  if (phase !== 'prep') return; ctl?.end?.(); ctl = null; startHunt(); phase = 'fly'; launchedAt = T; ready(); bal.bags.forEach(b => b.visible = false); bal.rope.visible = false; for (const o of [...bal.crew, bal.fan]) scene.attach(o);
   sim.fuel = g.fill.map(f => f * 15); sim.T = Math.max(sim.T, levelTemp(sim.y) + 11); sim.plume = 3; $('card').hidden = true; $('hud').hidden = false; $('cam').hidden = $('fast').hidden = false; resize(); audio.horn();
   say('Chase truck', "You're off! Beautiful. Give her short burns and don't rush.");
 }
@@ -169,6 +170,41 @@ function events(h) {
   const o = world.others.find(o => o.position.distanceTo(bal.root.position) < 300); if (o) spot('other', 'Another balloon', 'Wave! Rule of the air: the balloon below has right of way, since it cannot see up.');
   if (h < 110 && !seen.has('cows') && world.cows.some(c => near(c, 90))) { spot('cows', 'Cows', 'The burner makes them trot. Stay high over animals when you can.'); audio.moo(); }
 }
+// ---------- scavenger hunt: click what you spot ----------
+const found = new Set(), hv = new THREE.Vector3(); let hides = null, hinted = false;
+function startHunt() {
+  hides = hideAll(); world.hidden.place(hides); found.clear(); $('hunt').open = (innerWidth > 940 || innerHeight > 900) && innerWidth > 760 && innerHeight >= 700;
+  $('huntList').replaceChildren(...FINDS.map(f => { const li = document.createElement('li'), s = document.createElement('small'); li.id = 'find-' + f.id; li.textContent = f.name; s.textContent = f.clue; li.append(s); return li; })); $('huntN').textContent = `0 of ${FINDS.length}`;
+}
+function huntTick() {
+  if (!hinted && T - launchedAt > 11) { hinted = true; toast('Co-pilot', "There's a scavenger hunt on. When you see something on the list, click it!"); }
+  if (!found.has('cow')) { const p = cowMoves(hides.cow, sim.x, sim.z); if (p) { hides.cow = p; world.hidden.placeCow(p); } }
+}
+function marks() {                                          // where everything is on the screen right now
+  const out = [], scale = innerHeight / 2 / Math.tan(camera.fov * Math.PI / 360), H = world.hidden;
+  const add = (id, p, up, size) => { hv.set(p.x, p.y + up, p.z); const dist = hv.distanceTo(camera.position); hv.project(camera); if (hv.z < 1 && Math.abs(hv.x) < 1.1 && Math.abs(hv.y) < 1.1) out.push({ id, sx: (hv.x + 1) / 2 * innerWidth, sy: (1 - hv.y) / 2 * innerHeight, r: size * scale / dist, dist }); };
+  const size = id => FINDS.find(f => f.id === id).size;
+  add('church', world.church, 0, size('church')); add('fish', world.boat.position, 1, size('fish')); for (const o of world.others) add('balloon', o.position, 13, size('balloon'));
+  add('scarecrow', H.scarecrow.position, 4, size('scarecrow')); add('heart', H.heart.at, 0, size('heart')); add('cow', H.cow.position, 3, size('cow'));
+  return { out, add };
+}
+function ping(x, y, yes) { const d = document.createElement('div'); d.className = 'ping' + (yes ? ' yes' : ''); d.style.left = x + 'px'; d.style.top = y + 'px'; document.body.append(d); setTimeout(() => d.remove(), 900); }
+let joke = -99;
+function huntClick(x, y, touch) {
+  const { out, add } = marks(), slack = touch ? 36 : 26, hit = judge(out, x, y, sim.y - height(sim.x, sim.z), found, slack); ping(x, y, hit?.verdict === 'found');
+  if (!hit) {
+    if (T - joke < 6) return; const n = out.length; if (view === 'outside') add('us', bal.root.position, 13, 9); const us = out[n]; if (us && Math.hypot(us.sx - x, us.sy - y) < us.r) { joke = T; toast('Co-pilot', "That's us! We don't count."); return; }
+    out.length = 0; for (const c of world.cows) if (Math.hypot(c.x - sim.x, c.z - sim.z) < 260) add('moo', { x: c.x, y: height(c.x, c.z), z: c.z }, 1, 1.5); if (out.some(m => Math.hypot(m.sx - x, m.sy - y) < Math.max(14, m.r))) { joke = T; audio.moo(); toast('Co-pilot', 'Just a regular cow. Keep looking!'); } return;
+  }
+  const f = hit.f; if (hit.verdict === 'again') return;
+  if (hit.verdict === 'low') { toast('Co-pilot', f.climb); return; } if (hit.verdict === 'far') { toast('Co-pilot', f.closer || "Hard to tell from here. Let's drift closer."); return; }
+  found.add(f.id); $('find-' + f.id).classList.add('on'); $('huntN').textContent = `${found.size} of ${FINDS.length}`; audio.done(); if (f.id === 'cow') audio.moo(); toast(f.name + '!', f.say);
+  if (found.size === FINDS.length) setTimeout(() => { audio.horn(); toast('Found them all!', 'All six! Your co-pilot owes you breakfast.', 9000); }, 1800);
+}
+let tapAt = null;
+canvas.addEventListener('pointerdown', e => { tapAt = ptr.size > 1 ? null : { x: e.clientX, y: e.clientY, t: performance.now() }; });
+canvas.addEventListener('pointerup', e => { if (tapAt && phase === 'fly' && Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) < 7 && performance.now() - tapAt.t < 500) huntClick(e.clientX, e.clientY, e.pointerType === 'touch'); tapAt = null; });
+
 let coachT = 0;
 function coach(h) {
   const x = sim.x, wire = L.POWER_X.find(p => p > x && (p - x) / Math.max(sim.vx, 2) < 55), river = L.riverX(sim.z) - x; let m, warn = false;
@@ -224,7 +260,9 @@ function logbook() {
   const times = n => n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times', bad = [over.climb && `climbed too fast ${times(over.climb)}`, over.sink && `dropped too fast ${times(over.sink)}`, over.heat && `ran too hot ${times(over.heat)}`, sim.dry && 'ran the tanks dry'].filter(Boolean);
   const notes = document.createElement('p'); notes.className = 'notes'; notes.textContent = bad.length ? `Crew notes: ${bad.join(', ')}.` + (sim.strip ? ' The heat strip melted, so the balloon goes in for an inspection.' : '') : 'Crew notes: stayed inside the limits the whole way. Good hands.';
   const s = document.createElement('p'); s.className = 'seen'; s.textContent = seen.size ? 'Seen along the way: ' + [...seen.values()].map((t, i) => i ? t[0].toLowerCase() + t.slice(1) : t).join(', ') + '.' : 'You flew right past the sights this time. Look around more on the next one.';
-  const b = document.createElement('button'); b.className = 'big'; b.textContent = 'Fly again'; b.onclick = () => location.reload(); $('card').hidden = true; d.replaceChildren(h, p, dl, notes, s, b); d.addEventListener('cancel', e => e.preventDefault()); d.showModal();
+  const hp = document.createElement('p'), names = l => l.map(f => f.short).join(', '), left = FINDS.filter(f => !found.has(f.id)); hp.className = 'hunt';
+  hp.textContent = `Scavenger hunt: ${found.size} of ${FINDS.length}. ` + (left.length ? (found.size ? `You found ${names(FINDS.filter(f => found.has(f.id)))}. ` : '') + `Still out there: ${names(left)}.` : 'You found every single one!');
+  const b = document.createElement('button'); b.className = 'big'; b.textContent = 'Fly again'; b.onclick = () => location.reload(); $('card').hidden = true; d.replaceChildren(h, p, dl, hp, notes, s, b); d.addEventListener('cancel', e => e.preventDefault()); d.showModal();
 }
 
 // ---------- every frame ----------
@@ -236,7 +274,7 @@ function tick(dt) {
     const f = L.floorAt(sim.x, sim.z), h = sim.y - (f.kind === 'river' ? 0 : height(sim.x, sim.z)); simT = sim.t;
     if ((snapT -= dt) < 0) { snapT = 3; snaps.push({ x: sim.x, y: sim.y, z: sim.z, vx: sim.vx, vz: sim.vz }); if (snaps.length > 60) snaps.shift(); }
     if (fast && h < 32 && sim.vy < 0) toggleFast(false);
-    watchLimits(dt); events(h);
+    watchLimits(dt); huntTick(); events(h);
     if (phase === 'fly') { $('brace').hidden = braced || !(h < 45 && sim.vy < .3 && sim.x > L.riverX(sim.z) + 60); $('burn').classList.toggle('held', !!sim.firing); if ((hudT -= dt) < 0) { hudT = .12; gauges(sim, h); drawMap(sim, truckX); drawLadder(sim); } if ((coachT -= dt) < 0) { coachT = .7; coach(h); } }
     const w = windAt(layers, h, sim.x); bal.root.rotation.z = sim.onGround ? -clamp(sim.vx * .035, 0, .16) : -clamp((w.x - sim.vx) * .012, -.05, .05); bal.root.rotation.x = clamp((w.z - sim.vz) * .012, -.05, .05);
   } else bal.root.rotation.set(0, 0, 0);
@@ -264,5 +302,5 @@ function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now; if ($('helpBox').open) return; tick(dt); renderer.render(scene, camera);
   if (++frames > 60 && dt > .034) { if (++slow > 50 && renderer.getPixelRatio() > 1) { slow = 0; frames = 0; renderer.setPixelRatio(Math.max(1, renderer.getPixelRatio() * .75)); resize(); } } else slow = Math.max(0, slow - .5);
 }
-ready(); bal.bags.forEach(b => b.visible = false); resize(); tick(.016); renderer.render(scene, camera); $('wait').remove(); requestAnimationFrame(frame);
-window.dawn = { g, sim, tick, render: () => renderer.render(scene, camera), info: renderer.info, get phase() { return phase; }, begin, showStep, launch, setCam, scene, camera };
+startHunt(); ready(); bal.bags.forEach(b => b.visible = false); resize(); tick(.016); renderer.render(scene, camera); $('wait').remove(); requestAnimationFrame(frame);
+window.dawn = { g, marks, found, get hides() { return hides; }, world, sim, tick, render: () => renderer.render(scene, camera), info: renderer.info, get phase() { return phase; }, begin, showStep, launch, setCam, scene, camera };

@@ -40,7 +40,7 @@ button:disabled{opacity:.45;cursor:default}
 .tank button{width:100%}
 .checks{display:grid;gap:8px}
 .checks button{background:#f2ecf2;text-align:left;display:flex;gap:12px;align-items:center;line-height:1.25}
-.checks button::before{content:"";flex:none;width:22px;height:22px;border-radius:7px;border:2.500px solid var(--soft)}
+.checks button::before{content:"";flex:none;width:22px;height:22px;border-radius:7px;border:2.5px solid var(--soft)}
 .checks button.on{background:#e2f0dc}
 .checks button.on::before{background:var(--grass) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M3.500 9.500l4 4 7-9' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;border-color:var(--grass)}
 .picks{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
@@ -99,6 +99,20 @@ button:disabled{opacity:.45;cursor:default}
 #look button:nth-of-type(2)::before{transform:rotate(-90deg)}#look button:nth-of-type(3)::before{transform:rotate(90deg)}#look button:nth-of-type(4)::before{transform:rotate(180deg)}
 #look button:hover{background:#f2ecf2}#look button.held{background:var(--sun)}
 #gyro{grid-area:2/2;width:64px;height:64px;border-radius:50%;cursor:grab;touch-action:none}#gyro:active{cursor:grabbing}#gyro:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+#hunt{position:fixed;right:18px;top:338px;width:282px;z-index:2}
+#hunt summary{cursor:pointer;padding:10px 16px;font-weight:700;font-size:17px;display:flex;justify-content:space-between;align-items:center;gap:10px;list-style:none;border-radius:18px;min-height:44px}
+#hunt summary::-webkit-details-marker{display:none}#hunt summary b{color:var(--grass);white-space:nowrap}
+#hunt summary::after{content:"";width:9px;height:9px;border:solid var(--ink);border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-2px,-2px);margin-left:auto}#hunt summary b{order:2}#hunt[open] summary::after{transform:rotate(-135deg) translate(-2px,-2px)}
+#hunt summary:focus-visible{outline:3px solid var(--sky)}
+#hunt ul{list-style:none;margin:0;padding:0 16px 12px;display:grid;gap:5px}
+#hunt li{display:grid;grid-template-columns:22px 1fr;column-gap:10px;align-items:center;line-height:1.15;font-size:16px}
+#hunt li small{grid-column:2;font-size:13px;color:var(--soft)}
+#hunt li::before{content:"";width:18px;height:18px;border-radius:50%;border:2px solid var(--soft);grid-row:1/3}
+#hunt li.on::before{background:var(--grass) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4 9.500l3.500 3.500 6-8' fill='none' stroke='%23fff' stroke-width='2.500' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;border-color:var(--grass)}
+#hunt li.on{color:var(--soft)}#hunt li.on small{display:none}
+.ping{position:fixed;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;border:4px solid #fffdfa;pointer-events:none;animation:ping .9s ease-out forwards}
+.ping.yes{border-color:var(--sun);border-width:7px;width:96px;height:96px;margin:-48px 0 0 -48px}
+@keyframes ping{from{transform:scale(.25);opacity:1}to{transform:scale(1);opacity:0}}
 #tools{position:fixed;right:18px;top:18px;display:flex;gap:8px}
 #tools button{background:var(--paper);font-size:15px;font-weight:700;padding:6px 14px;box-shadow:0 6px 18px rgba(42,26,53,.22)}
 #tools [aria-pressed=true]{background:var(--sun)}
@@ -113,11 +127,12 @@ dialog ul{padding-left:20px;margin:14px 0 20px;display:grid;gap:8px}
 #log h2{font-size:34px}
 #log dl{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 18px;margin:18px 0}
 #log dt{font-size:14px;color:var(--soft)}#log dd{margin:0;font-size:24px;font-weight:900;line-height:1.1}
-#log .notes{margin:0 0 14px}#log dd.over{color:#b32a14}
+#log .notes,#log .hunt{margin:0 0 14px}#log dd.over{color:#b32a14}
 #log .seen{margin:0 0 18px;padding-top:14px;border-top:2px solid var(--line)}
 @media(max-width:1200px){body:not(.on-ground) #toasts{bottom:150px}}
+@media(max-height:789px){#hunt li small{display:none}#hunt ul{gap:2px;padding-bottom:6px}}
 @media(max-width:940px){#look{bottom:142px}}
-@media(max-width:1020px){#coach{top:74px;left:230px;right:318px;width:auto;min-width:0;transform:none;font-size:16px;padding:10px 14px}}
+@media(max-width:1230px){#coach{top:74px;left:230px;right:318px;width:auto;min-width:0;transform:none;font-size:16px;padding:10px 14px}}
 @media(max-width:760px){
   #tools{left:10px;right:10px;top:10px;gap:6px}#tools button{flex:1;padding:4px 4px;font-size:14px}
   #gauges{left:10px;right:10px;top:62px;width:auto;grid-template-columns:.9fr 1fr 1.1fr .8fr;gap:10px;padding:8px 12px}
@@ -126,6 +141,7 @@ dialog ul{padding-left:20px;margin:14px 0 20px;display:grid;gap:8px}
   #nav{right:10px;top:158px}#map{width:112px;height:157px}#ladder{width:64px;height:157px}
   #coach{top:158px;left:10px;right:196px;font-size:15px;line-height:1.25;text-align:left}
   #controls{left:10px;right:10px;transform:none;gap:8px;justify-content:center;flex-wrap:wrap-reverse}#controls button{flex:1;height:72px}#controls #burn{flex:1.5;height:92px;width:auto}#controls #brace{flex:0 0 100%;height:52px;order:5}
+  #hunt{left:10px;right:auto;top:268px;width:172px}#hunt[open]{width:250px}#hunt summary{font-size:15px;padding:6px 12px;gap:6px}#hunt li small{display:none}
   #look{right:10px;bottom:190px;grid-template:38px 46px 38px/38px 46px 38px}#gyro{width:46px;height:46px}
   #controls b{font-size:17px}body #toasts,body:not(.on-ground) #toasts{left:10px;bottom:190px}body.on-ground #toasts{top:64px;bottom:auto}
   #card{left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));width:auto;padding:14px 16px 16px;gap:9px;max-height:62%}
@@ -139,6 +155,7 @@ dialog ul{padding-left:20px;margin:14px 0 20px;display:grid;gap:8px}
   .g{align-content:start}.g b,.g:first-child b{font-size:21px}.g span{font-size:12px;white-space:nowrap}.g i{font-size:12px}
   .g small{display:none}.wide{display:none}.slim{display:inline}.g.fuel small{display:block;margin-top:3px;white-space:nowrap}.fuel .bar{height:5px;margin-top:3px}
   #controls{gap:10px}#controls button{width:104px}#controls #burn{width:150px}#controls b{font-size:17px}
+  #hunt{right:206px;top:74px;width:auto}#hunt summary{font-size:14px;padding:4px 12px;gap:8px}
   #coach{top:108px;left:18px;right:auto;width:min(430px,calc(100vw - 440px));font-size:15px;padding:8px 14px}
   body:not(.on-ground) #toasts{bottom:120px;width:320px}body:not(.on-ground) #toasts div{font-size:14px;padding:7px 14px}#toasts div:not(:last-child){display:none}
 }
