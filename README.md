@@ -22,6 +22,7 @@ The FAA Balloon Flying Handbook blocks automated reading, so these come from AOP
 | `src/preflight.js` | The nine launch-field steps and their wording |
 | `src/main.js` | Cameras, controls, coaching messages, logbook |
 | `src/world.js`, `balloon.js`, `geo.js` | 3D scenery and balloon (`SCHEMES` holds the colours) |
+| `src/trees.js` | Oaks, maples, poplars and firs. `GREEN`, `FALL` and `FIR` hold the leaf colours |
 | `src/hud.js`, `audio.js` | Instruments, map, sound |
 | `vendor/` | three.js 0.188 (MIT) |
 

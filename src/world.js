@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { merge, box, cyl, ball, paint, gable } from './geo.js';
 import * as L from './land.js';
+import { makeTrees } from './trees.js';
 import { envelopeTexture, envelopeGeometry, SCHEMES } from './balloon.js';
 
 export const SUN = new THREE.Vector3(-0.72, 0.40, -0.5).normalize();
@@ -109,10 +110,10 @@ function scatter(group, geo, items, { tint = null, shadow = false, mat = paint()
 }
 
 function plantTrees(g) {
-  const round = [], tall = [];
+  const trees = [];
   const add = (x, z, r, s) => {
     if (L.riverDist(x, z) < 58 || Math.abs(z - L.ROAD_Z) < 9 || L.ROADS_X.some(a => Math.abs(x - a) < 9) || Math.hypot(x, z) < 72 || L.villageAt(x, z) || L.nearFarm(x, z, 24)) return;
-    (r < .72 ? round : tall).push({ x, z, s: s * (.75 + r * .5), turn: r * 6.3, tall: .9 + hash(x, z) * .35, r: hash(z, x) });
+    const q = hash(x * 1.7, z * .9); trees.push({ x, z, s: s * (.72 + hash(z, x, 5) * .5), turn: r * 6.3, tall: .9 + hash(x, z) * .3, r: hash(z, x), kind: r > .8 ? 'poplar' : q < .16 ? 'fir' : q < .55 ? 'maple' : 'oak' });
   };
   for (let j = 4; j < 28; j++) for (let i = 4; i < 48; i++) {
     const k = j * L.NX + i, x0 = L.ORG_X + i * L.CELL_X, z0 = L.ORG_Z + j * L.CELL_Z;
@@ -121,20 +122,16 @@ function plantTrees(g) {
     if (L.ids[k] !== L.ids[k + L.NX] && hash(i, j, 22) < .42) for (let n = 0; n < 8; n++) if (hash(n, j, i + 50) < .7) add(x0 + n * 19 + hash(j, n) * 9, z0 + L.CELL_Z + hash(n, i) * 3 - 1.5, hash(j, i, n), .72);
   }
   for (let z = -1250; z < 1700; z += 13) for (const s of [-1, 1]) if (hash(z, s) < .5) add(L.riverX(z) + s * (64 + hash(z, s, 3) * 22), z, hash(z, s, 4), .85);
-  for (const h of L.HOUSES) round.push({ x: h.x + 11, z: h.z + (h.turn ? 9 : -9), s: .6, r: h.r });
-  const lump = (r, sy, seed) => { const b = ball(r, 1), p = b.attributes.position; for (let i = 0; i < p.count; i++) { const k = .86 + .28 * hash(Math.round(p.getX(i) * 9), Math.round(p.getY(i) * 9), Math.round(p.getZ(i) * 9) + seed); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * sy, p.getZ(i) * k); } b.computeVertexNormals(); return b; };
-  const oak = merge([[cyl(.32, .5, 3.4, 5), '#6a4c38', 0, 1.6], [lump(3.5, .95, 1), '#ffffff', 0, 5.8], [lump(2.4, .9, 2), '#f0f0e6', 1.7, 4.4, .9], [lump(2.1, .9, 3), '#e2e6d8', -1.7, 4.7, -.8]]);
-  const poplar = merge([[cyl(.25, .4, 2.6, 5), '#6a4c38', 0, 1.2], [lump(2, 2.5, 4), '#ffffff', 0, 6.6]]);
-  const greens = ['#5f8a3a', '#4f7d38', '#74953f', '#527a30', '#8aa045', '#cf9a35', '#d97a2f', '#c2592e'].map(C);
-  const tint = it => greens[Math.floor(it.r * (it.x > 0 ? 8 : 6)) % 8];
-  scatter(g, oak, round, { tint }); scatter(g, poplar, tall, { tint });
+  for (const h of L.HOUSES) trees.push({ x: h.x + 11, z: h.z + (h.turn ? 9 : -9), s: .6, r: h.r, turn: h.r * 6, tall: 1, kind: h.r < .5 ? 'maple' : 'oak' });
+  const made = makeTrees(g, trees, height);
   // long morning shadows, painted on the ground
   const sh = new THREE.PlaneGeometry(1, 1); sh.rotateX(-Math.PI / 2);
   const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'), gr = x.createRadialGradient(32, 32, 6, 32, 32, 32);
   gr.addColorStop(0, 'rgba(16,24,12,.55)'); gr.addColorStop(.6, 'rgba(16,24,12,.4)'); gr.addColorStop(1, 'rgba(16,24,12,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
   const sm = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   const sg = sh.clone(); sg.scale(17, 1, 7.4); sg.translate(7.5, .35, 0); sg.rotateY(-Math.atan2(-SUN.z, -SUN.x));
-  scatter(g, sg, [...round, ...tall].map(t => ({ x: t.x, z: t.z, s: t.s })), { mat: sm });
+  scatter(g, sg, trees.map(t => ({ x: t.x, z: t.z, s: t.s })), { mat: sm });
+  return made;
 }
 
 function buildings(g) {
@@ -197,7 +194,7 @@ function puffTexture() {
 export function makeWorld(scene) {
   const g = new THREE.Group(); scene.add(g);
   const ground = groundMesh(); g.add(ground);
-  plantTrees(g); buildings(g); const cows = fieldThings(g); wires(g);
+  const trees = plantTrees(g); buildings(g); const cows = fieldThings(g); wires(g);
 
   // sky
   const su = { top: { value: C('#3f6fb5') }, mid: { value: C('#f0a58f') }, low: { value: C('#ffd9ae') }, sun: { value: SUN } };
@@ -261,9 +258,9 @@ export function makeWorld(scene) {
   const a = new THREE.Color(), dawn = { top: C('#4b76b8'), mid: C('#e9a0a0'), low: C('#ffcf9f'), sun: C('#ffbe85') }, morn = { top: C('#3f86d6'), mid: C('#9fcbe8'), low: C('#f3e6cf'), sun: C('#ffe9c8') };
   const V = new THREE.Vector3();
   return {
-    truck, geese, others, boat, cows, sun,
+    truck, trees, geese, others, boat, cows, sun,
     update(t, dt, cam, bal, day) {
-      const u = ground.material.userData.u; u.uTime.value = t;
+      const u = ground.material.userData.u; u.uTime.value = t; trees.update(t, cam);
       su.top.value.lerpColors(dawn.top, morn.top, day); su.mid.value.lerpColors(dawn.mid, morn.mid, day); su.low.value.lerpColors(dawn.low, morn.low, day);
       a.lerpColors(su.low.value, su.mid.value, .35); scene.fog.color.copy(a); u.uSkyCol.value.lerpColors(su.mid.value, su.top.value, .25);
       sun.color.lerpColors(dawn.sun, morn.sun, day);
