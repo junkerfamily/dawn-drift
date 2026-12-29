@@ -1,5 +1,5 @@
 import * as L from './land.js';
-import { windAt, levelTemp, FT, TANK_GAL } from './sim.js';
+import { windAt, levelTemp, burnLeft, sinkMax, CLIMB_MAX, CARE, REDLINE, FT, TANK_GAL } from './sim.js';
 const $ = id => document.getElementById(id);
 const MC = ['#a9c67c', '#e0d98c', '#6f9a55', '#b28e70', '#b9d487', '#5d7c50', '#ecd187', '#a9c67c'];
 const PX = 5;                                              // metres per base-map pixel
@@ -41,12 +41,19 @@ export function drawLadder(s) {
   c.fillStyle = '#7fa24a'; c.fillRect(0, H - 14, W, 14);
   const y = Y(Math.max(0, h)); c.fillStyle = '#d63a22'; c.beginPath(); c.moveTo(10, y - 13); c.lineTo(40, y); c.lineTo(10, y + 13); c.fill(); c.fillRect(0, y - 1.5, 62, 3);
 }
+const RED = '#d63a22', AMBER = '#ffc233', GREEN = '#9ccb7f';
+export const clock = t => { t = Math.floor(t); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+const zones = z => { let a = 0; return `linear-gradient(90deg,${z.map(([b, c]) => { const t = `${c} ${a.toFixed(1)}% ${b.toFixed(1)}%`; a = b; return t; })})`; };
 export function gauges(s, showH) {
   const fpm = s.vy * FT * 60, r = Math.round(fpm / 10) * 10;
   $('gAlt').textContent = Math.max(0, showH < 30 ? Math.round(showH * FT) : Math.round(showH * FT / 5) * 5).toLocaleString();
-  $('gVs').textContent = Math.abs(r); $('gVsL').textContent = r > 25 ? 'Climbing' : r < -25 ? 'Sinking' : 'Level';
-  const v = Math.max(-1, Math.min(1, fpm / 800)) * 50, b = $('gVsBar').style; b.left = 50 + Math.min(0, v) + '%'; b.width = Math.abs(v) + '%'; b.background = fpm < -450 ? '#d63a22' : '#2b6ea8';
-  const pc = t => Math.max(0, Math.min(100, (t - 150) / 1)); $('gT').textContent = Math.round(s.T); $('gTBar').style.width = pc(s.T) + '%'; $('gTLvl').style.left = pc(levelTemp(s.y)) + '%';
+  const wn = s.warn, mark = (id, v) => { $(id).classList.toggle('over', v === 2); $(id).classList.toggle('care', v === 1); };
+  mark('gVsBox', Math.max(wn.climb, wn.sink)); mark('gTBox', wn.heat);
+  $('gVs').textContent = Math.abs(r).toLocaleString(); $('gVsL').textContent = wn.climb === 2 ? 'Up too fast' : wn.sink === 2 ? 'Down too fast' : r > 25 ? 'Climbing' : r < -25 ? 'Sinking' : 'Level';
+  const at = f => 50 + Math.max(-1, Math.min(1, f / 1400)) * 49, dn = sinkMax(s.y - L.height(s.x, s.z));   // the safe band for dropping shrinks near the ground
+  $('gVsBar').style.background = zones([[at(-dn), RED], [at(-dn * CARE), AMBER], [at(CLIMB_MAX * CARE), GREEN], [at(CLIMB_MAX), AMBER], [100, RED]]); $('gVsN').style.left = at(fpm) + '%';
+  const pc = t => Math.max(0, Math.min(100, (t - 150) / 1.25)); $('gT').textContent = Math.round(s.T); $('gTL').textContent = wn.heat === 2 ? 'Too hot!' : 'Air at the top'; $('gTZone').style.background = zones([[pc(REDLINE - 14), GREEN], [pc(REDLINE), AMBER], [100, RED]]); $('gTN').style.left = pc(s.T) + '%'; $('gTLvl').style.left = pc(levelTemp(s.y)) + '%';
+  mark('gFBox', wn.fuel); $('gFL').textContent = s.dry ? 'Empty!' : wn.fuel === 2 ? 'Low fuel!' : 'Propane'; $('gF').textContent = (s.fuel[0] + s.fuel[1]).toFixed(1); $('gFT').textContent = clock(burnLeft(s));
   s.fuel.forEach((f, i) => $('gF' + i).style.width = f / TANK_GAL * 100 + '%');
 }
 export function toast(title, text, ms = 6500) { const d = document.createElement('div'), b = document.createElement('b'); b.textContent = title; d.append(b, text); $('toasts').append(d); while ($('toasts').children.length > 2) $('toasts').firstChild.remove(); setTimeout(() => d.remove(), ms); }

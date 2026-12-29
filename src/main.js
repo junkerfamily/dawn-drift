@@ -1,11 +1,11 @@
 import * as THREE from '../vendor/three.module.js';
 import * as L from './land.js';
-import { makeSim, makeWind, windAt, step, levelTemp, FT } from './sim.js';
+import { makeSim, makeWind, windAt, step, levelTemp, burnLeft, BURNER_BACK, FT } from './sim.js';
 import { makeWorld } from './world.js';
 import { makeBalloon, SCHEMES } from './balloon.js';
 import { makeAudio } from './audio.js';
 import { STEPS, holdable, makeTweens } from './preflight.js';
-import { drawMap, drawLadder, gauges, toast } from './hud.js';
+import { drawMap, drawLadder, gauges, clock, toast } from './hud.js';
 
 const $ = id => document.getElementById(id), { clamp, lerp, smooth, height } = L;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('dawndrift.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('dawndrift.' + k, JSON.stringify(v)); } catch {} } };
@@ -114,14 +114,36 @@ addEventListener('keyup', e => { const k = e.key.toLowerCase(); if (k === ' ' ||
 addEventListener('blur', () => { setBurn(false); setVent(false); });
 
 // ---------- in the air ----------
+// Going over a limit: red gauge, red screen edge, beeps, and somebody has a word with you.
+const over = { climb: 0, sink: 0, heat: 0 }, was = {}, told = {}; let beep = 0, flap = 0;
+const WORDS = {
+  climb: [['Chase truck', "Easy on that burner! You're going up at over 1,000 feet a minute, and it's spilling heat out of the top."], ['Passengers', 'My ears just popped. Could we go up a little slower?'], ['Co-pilot', 'Up like a rocket again! Short burns, then wait.']],
+  sink: [['Co-pilot', "We're dropping too fast for this height. Burn now. It takes a few seconds to catch us."], ['Passengers', 'I think my stomach is still up there!'], ['Chase truck', 'You are coming down like a piano. Get some heat in her!']],
+  heat: [['Co-pilot', "It's 250 degrees up top. Let go of the burner before we cook the fabric!"], ['Co-pilot', 'Too hot again. Give the burner a rest.']],
+};
+function watchLimits(dt) {
+  const w = sim.warn; let red = null;
+  for (const k of ['heat', 'climb', 'sink']) {
+    if (w[k] === 2) { red = k; if (was[k] !== 2) { over[k]++; toggleFast(false); if (!(T - told[k] < 12)) { told[k] = T; const l = WORDS[k], [a, b] = l[Math.min(over[k], l.length) - 1]; say(a, b); } } }
+    was[k] = w[k];
+  }
+  if (w.fuel === 2 && was.fuel !== 2 && !sim.dry) { audio.alarm('fuel'); toggleFast(false); say('Co-pilot', `Only ${clock(burnLeft(sim))} of burning left. Let's land in the next open field we can reach.`, 9000); } was.fuel = w.fuel;
+  $('danger').classList.toggle('on', !!red);
+  if (!red) beep = 0; else if ((beep -= dt) <= 0) { beep = 1.5; audio.alarm(red); }
+  bal.st.dent += (sim.spill - bal.st.dent) * Math.min(1, dt * 3); if (sim.spill > .1 && (flap -= dt) <= 0) { flap = .22; audio.flap(); }
+}
+function setCooling(v) { if (sim.dry) return; $('burn').classList.toggle('off', v); $('burn').firstChild.textContent = v ? 'Too hot' : 'Burn'; $('burn').lastChild.textContent = v ? 'cooling down' : 'hold · Space'; }
 const spot = (id, title, text) => { if (seen.has(id)) return; seen.set(id, title); toast(title, text); };
 function events(h) {
   for (const e of sim.events.splice(0)) {
-    if (e === 'touch') audio.thud(clamp((sim.touch || 1) / 2, .3, 1.2));
+    if (e === 'touch') { audio.thud(clamp((sim.touch || 1) / 2, .3, 1.2)); if (sim.touch > 3.5 && !seen.has('thump')) { seen.set('thump', 'A landing nobody will forget'); toast('Passengers', 'OOF! Is everyone all right? That was less of a landing and more of an arrival.'); } }
+    if (e === 'strip') { setCooling(true); toast('The heat strip melted', 'Way too hot. Your co-pilot shut the burner off until the top cools down, and this balloon will need an inspection.', 10000); }
+    if (e === 'burner') { setCooling(false); toast('Burner back on', "She's cooled off. Short burns this time."); }
     if (e === 'dip') { audio.splash(); seen.set('dip', 'Dipped the basket in the river'); toast('Splash!', 'Pilots really do this. They call it a splash and dash. Burn to climb out.'); }
     if (e === 'trees') toast('Treetops', 'Brushing the leaves. Burn a little and float over the woods.');
     if (e === 'roofs') toast('Rooftops', 'Too close to the houses. Up we go.');
-    if (e === 'tank') toast('Propane', 'First tank is empty. Switched to the second.');
+    if (e === 'tank') say('Co-pilot', `First tank is empty, so we're on the second. That's ${clock(burnLeft(sim))} of burning. Time to start picking a field.`, 9000);
+    if (e === 'dry') { audio.alarm('fuel'); $('burn').classList.add('off'); $('burn').firstChild.textContent = 'Empty'; $('burn').lastChild.textContent = 'no propane'; toast('Out of propane', "That's the last of it. She'll cool and sink on her own now, so head for soft ground and bend your knees.", 10000); }
     if (e === 'landed') return landed();
     if (e === 'wires') { const s = [...snaps].reverse().find(q => L.POWER_X.every(x => q.x > x || x - q.x > 170)) || snaps[0]; through(() => { Object.assign(sim, { x: s.x, z: s.z, vx: s.vx, vz: s.vz, y: Math.max(s.y, height(s.x, s.z) + 45), vy: 1, T: levelTemp(s.y) + 7, plume: 3, onGround: false, events: [] }); }); toast('Power line!', "We'd never risk that one. Let's back up a little, and this time go well over the top.", 9000); return; }
   }
@@ -137,8 +159,14 @@ function coach(h) {
   const x = sim.x, wire = L.POWER_X.find(p => p > x && (p - x) / Math.max(sim.vx, 2) < 55), river = L.riverX(sim.z) - x; let m, warn = false;
   if (sim.onGround && sim.air) m = sim.vent ? 'Keep holding the vent. Let all the air out.' : 'You are down! Hold the vent open to empty the balloon.';
   else if (!sim.air) m = 'Easy does it. A short burn, then wait for it.';
+  else if (sim.dry) { warn = true; m = wire && h < 90 ? 'Power line ahead and no propane. Vent now and land before it!' : h < 45 ? 'No propane left. Hold on tight and bend your knees!' : 'No propane left. We are coming down, so look for open ground.'; }
   else if (wire && h + Math.min(0, sim.vy) * Math.min(12, (wire - x) / Math.max(sim.vx, 2)) < 26) { m = `Power line in ${Math.max(0, Math.round((wire - x) * FT / 50) * 50)} ft. Burn now and go over it.`; warn = true; }
-  else if (h < 45 && sim.vy < -2.3) { m = 'Coming down fast. Burn!'; warn = true; }
+  else if (sim.warn.sink === 2) { warn = true; m = sim.vent ? 'Dropping too fast. Let go of the vent and burn!' : sim.firing || sim.plume > 4 ? (h < 20 ? 'Keep burning, and hold on tight!' : 'Good. Keep burning until the drop slows.') : 'Dropping too fast. Burn now!'; }
+  else if (sim.cut) { warn = true; m = `Burner is off until the top cools to ${BURNER_BACK}°.`; }
+  else if (sim.warn.heat === 2) { warn = true; m = sim.firing ? 'Too hot! Let go of the burner.' : 'Still too hot. Leave the burner alone.'; }
+  else if (sim.warn.climb === 2) { warn = true; m = sim.firing ? 'Climbing too fast. Let go of the burner!' : 'Climbing too fast. A short pull on the vent will settle her.'; }
+  else if (sim.warn.vent) { warn = true; m = 'Let go of the vent. Three seconds at a time is plenty.'; }
+  else if (h > 14 && sim.warn.sink && !sim.firing && sim.plume < 3) m = h < 60 ? 'Sinking quickly for this height. A burn now will catch it.' : 'Picking up speed on the way down. Burn soon.';
   else if (h < 14 && sim.vy < 0 && river < -60) m = sim.vy < -1.4 ? 'A quick burn to soften it.' : 'Lovely. Let her settle.';
   else if (river > 700) m = h < 60 ? 'Climb a bit and look around. Short burns, then wait.' : 'Heat takes a few seconds to work. Try to float level.';
   else if (river > 60) m = 'River ahead. Stay high for the view, or drop low and skim it.';
@@ -148,19 +176,20 @@ function coach(h) {
     if (!f) m = 'Past the last invited field. Any cut field or meadow will do.';
     else {
       const eta = Math.max(5, (f.x - x) / Math.max(sim.vx, 2)), need = (f.z - sim.z) / eta, off = f.z - (sim.z + sim.vz * eta), here = L.invitedAt(x, sim.z), d = Math.round((f.x - x) * FT / 100) * 100;
-      if (here) m = h > 60 ? `Right over ${here.name}, but still high. Vent, or save it for the next field.` : `This is ${here.name}. Bring her down gently.`;
+      if (here) m = h > 60 ? sim.vy < -2.3 ? `Right over ${here.name} and dropping quickly. Be ready to burn.` : `Right over ${here.name}, but still high. Vent, or save it for the next field.` : `This is ${here.name}. Bring her down gently.`;
       else if (Math.abs(off) < f.hz * .75) m = eta < h / 2 + 20 ? `${cap(f.name)} is dead ahead. Start down now.` : `On line for ${f.name}, ${d.toLocaleString()} ft ahead.`;
       else if (need > 4.4 || need < -1.7) { const n = L.INVITED[L.INVITED.indexOf(f) + 1]; m = n ? `Can't reach ${f.name} from here. Try ${n.name} next.` : 'Pick any cut field or meadow and settle in.'; }
       else m = off > 0 ? `${cap(f.name)} is off to the right. Climb to drift right.` : `${cap(f.name)} is off to the left. Go lower to drift left.`;
     }
   }
+  if (sim.warn.fuel === 2 && !warn && sim.air && !sim.onGround) { warn = true; m = 'Low fuel! ' + (river > -60 ? 'Any cut field or meadow will do.' : m); }
   if ($('coach').textContent !== m) $('coach').textContent = m; $('coach').classList.toggle('warn', warn);
 }
 const cap = s => s[0].toUpperCase() + s.slice(1);
 
 // ---------- down and packing up ----------
 function landed() {
-  phase = 'pack'; setBurn(false); setVent(false); toggleFast(false); sim.hold = null; audio.done(); setCam('pack'); if (view === 'basket') toggleView();
+  phase = 'pack'; $('danger').classList.remove('on'); bal.st.dent = 0; setBurn(false); setVent(false); toggleFast(false); sim.hold = null; audio.done(); setCam('pack'); if (view === 'basket') toggleView();
   bal.st.fill = Math.max(.5, sim.fill); tw.add(bal.st, 'fill', .06, 8); tw.add(bal.st, 'up', 0, 7); $('hud').hidden = true; $('cam').hidden = $('fast').hidden = true; truckGoal = { x: sim.x - 4, z: sim.z + 9 }; resize();
   const inv = L.invitedAt(sim.x, sim.z), type = L.TYPE_NAME[L.typeAt(sim.x, sim.z)]; g.where = inv ? inv.name : `a ${type}`.replace('a wheat', 'wheat').replace('a standing', 'standing'); g.inv = inv; g.type = type;
   const farmer = inv ? `Good morning! Welcome to ${inv.name}. Coffee's on.` : type === 'standing corn' ? "That's my corn you're standing in! Well, no harm done, but you're helping me pick it." : type === 'cow pasture' ? 'You gave the cows something to talk about. Close the gate on your way out.' : type === 'ploughed field' ? 'Hope you brought your boots. It is muddy out here.' : 'Well, I did not expect visitors. You are welcome to pack up here.';
@@ -172,12 +201,15 @@ function landed() {
 }
 let truckGoal = null;
 function logbook() {
-  const n = store.get('flights', 0) + 1; store.set('flights', n); const fpm = Math.round((sim.touch || 0) * FT * 60 / 10) * 10, feel = fpm < 110 ? 'Soft as a feather' : fpm < 230 ? 'A nice gentle one' : fpm < 400 ? 'A good solid bump' : 'They felt that one';
-  const d = $('log'), row = (a, b) => { const w = document.createElement('div'), t = document.createElement('dt'), v = document.createElement('dd'); t.textContent = a; v.textContent = b; w.append(t, v); return w; };
+  const n = store.get('flights', 0) + 1; store.set('flights', n); const fpm = Math.round((sim.touch || 0) * FT * 60 / 10) * 10, feel = fpm < 110 ? 'Soft as a feather' : fpm < 230 ? 'A nice gentle one' : fpm < 400 ? 'A good solid bump' : fpm < 700 ? 'They felt that one' : 'Well, you are down';
+  const d = $('log'), tens = v => (Math.round(v / 10) * 10).toLocaleString(), row = (a, b, red) => { const w = document.createElement('div'), t = document.createElement('dt'), v = document.createElement('dd'); t.textContent = a; v.textContent = b; if (red) v.className = 'over'; w.append(t, v); return w; };
   const h = document.createElement('h2'); h.textContent = feel; const p = document.createElement('p'); p.textContent = `Flight ${n} in your logbook. You landed in ${g.where}.` + (g.inv ? ' The farmer is glad you came.' : '') + (braced ? ' Your passengers were ready for it.' : ' Next time, tell the passengers to bend their knees.');
-  const dl = document.createElement('dl'), m = Math.floor(sim.t / 60); dl.append(row('In the air', `${m}:${String(Math.floor(sim.t % 60)).padStart(2, '0')}`), row('Distance', (sim.dist / 1609.34).toFixed(1) + ' miles'), row('Highest', Math.round(sim.maxAgl * FT / 10) * 10 + ' ft'), row('Touchdown', fpm + ' ft/min'), row('Propane used', (g.fill.reduce((a, b) => a + b * 15, 0) - sim.fuel[0] - sim.fuel[1]).toFixed(1) + ' gal'), row('Burner on', Math.round(sim.burnTime) + ' sec'));
+  const dl = document.createElement('dl'), m = Math.floor(sim.t / 60); dl.append(row('In the air', `${m}:${String(Math.floor(sim.t % 60)).padStart(2, '0')}`), row('Distance', (sim.dist / 1609.34).toFixed(1) + ' miles'), row('Highest', Math.round(sim.maxAgl * FT / 10) * 10 + ' ft'), row('Touchdown', fpm + ' ft/min'), row('Propane used', (g.fill.reduce((a, b) => a + b * 15, 0) - sim.fuel[0] - sim.fuel[1]).toFixed(1) + ' gal', sim.dry), row('Burner on', Math.round(sim.burnTime) + ' sec'),
+    row('Fastest climb', tens(sim.maxUp) + ' ft/min', over.climb), row('Fastest drop', tens(sim.maxDown) + ' ft/min', over.sink), row('Hottest', Math.round(sim.maxT) + '°F', over.heat));
+  const times = n => n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times', bad = [over.climb && `climbed too fast ${times(over.climb)}`, over.sink && `dropped too fast ${times(over.sink)}`, over.heat && `ran too hot ${times(over.heat)}`, sim.dry && 'ran the tanks dry'].filter(Boolean);
+  const notes = document.createElement('p'); notes.className = 'notes'; notes.textContent = bad.length ? `Crew notes: ${bad.join(', ')}.` + (sim.strip ? ' The heat strip melted, so the balloon goes in for an inspection.' : '') : 'Crew notes: stayed inside the limits the whole way. Good hands.';
   const s = document.createElement('p'); s.className = 'seen'; s.textContent = seen.size ? 'Seen along the way: ' + [...seen.values()].map((t, i) => i ? t[0].toLowerCase() + t.slice(1) : t).join(', ') + '.' : 'You flew right past the sights this time. Look around more on the next one.';
-  const b = document.createElement('button'); b.className = 'big'; b.textContent = 'Fly again'; b.onclick = () => location.reload(); $('card').hidden = true; d.replaceChildren(h, p, dl, s, b); d.addEventListener('cancel', e => e.preventDefault()); d.showModal();
+  const b = document.createElement('button'); b.className = 'big'; b.textContent = 'Fly again'; b.onclick = () => location.reload(); $('card').hidden = true; d.replaceChildren(h, p, dl, notes, s, b); d.addEventListener('cancel', e => e.preventDefault()); d.showModal();
 }
 
 // ---------- every frame ----------
@@ -189,7 +221,7 @@ function tick(dt) {
     const f = L.floorAt(sim.x, sim.z), h = sim.y - (f.kind === 'river' ? 0 : height(sim.x, sim.z)); simT = sim.t;
     if ((snapT -= dt) < 0) { snapT = 3; snaps.push({ x: sim.x, y: sim.y, z: sim.z, vx: sim.vx, vz: sim.vz }); if (snaps.length > 60) snaps.shift(); }
     if (fast && h < 32 && sim.vy < 0) toggleFast(false);
-    events(h);
+    watchLimits(dt); events(h);
     if (phase === 'fly') { $('brace').hidden = braced || !(h < 45 && sim.vy < .3 && sim.x > L.riverX(sim.z) + 60); $('burn').classList.toggle('held', !!sim.firing); if ((hudT -= dt) < 0) { hudT = .12; gauges(sim, h); drawMap(sim, truckX); drawLadder(sim); } if ((coachT -= dt) < 0) { coachT = .7; coach(h); } }
     const w = windAt(layers, h, sim.x); bal.root.rotation.z = sim.onGround ? -clamp(sim.vx * .035, 0, .16) : -clamp((w.x - sim.vx) * .012, -.05, .05); bal.root.rotation.x = clamp((w.z - sim.vz) * .012, -.05, .05);
   } else bal.root.rotation.set(0, 0, 0);

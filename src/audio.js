@@ -20,6 +20,9 @@ export function makeAudio() {
     click() { tone(520, 0, .07, .08, 'triangle'); }, clip() { tone(1500, 0, .05, .09, 'square'); tone(2100, .05, .06, .06, 'square'); },
     done() { tone(523, 0, .35, .1, 'triangle'); tone(784, .11, .5, .1, 'triangle'); },
     radio() { puff(.09, 2400, .25); puff(.06, 2000, .2, .14); }, thud(v = 1) { puff(.35, 110, 1.6 * v); puff(.2, 900, .15 * v, .03); }, splash() { puff(.8, 1500, .5); puff(.5, 700, .4, .1); }, bag() { puff(.16, 420, .5); },
+    // up: rising beeps, down: falling beeps, hot: a steady triple
+    alarm(k) { const n = k === 'climb' ? [620, 880] : k === 'sink' ? [520, 330] : [740, 740, 740]; n.forEach((f, i) => tone(f, i * .16, .14, .13, 'square')); },
+    flap() { puff(.13, 380, .7); },
     moo() { tone(150, 0, 1.1, .09, 'sawtooth', .8); }, horn() { tone(330, 0, .25, .06, 'square'); tone(415, .02, .25, .05, 'square'); },
     update(dt, { burn, fan, vent, height }) {
       if (!ac) return;

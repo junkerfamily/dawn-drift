@@ -77,10 +77,10 @@ export function makeBalloon(scene) {
   const crew = [person('#ffc233', '#33241d', '#d9a07c'), person('#ffc233', '#8a4a22', '#f0c8a8')]; crew.forEach(c => { c.castShadow = true; root.add(c); }); crew[0].position.set(-2.6, 0, -2.4); crew[1].position.set(-3.4, 0, 1.6); crew[1].rotation.y = -.4;
 
   // state of the envelope: out 0-1 unrolled, fill 0-1 air, up 0-1 standing, tip 0-1 basket on its side
-  const st = { out: 0, fill: 0, up: 0, tip: 1, burn: 0, spin: 0 };
+  const st = { out: 0, fill: 0, up: 0, tip: 1, burn: 0, spin: 0, dent: 0 };
   let last = '';
   function shape(t, ground) {
-    const key = [st.out, st.fill, st.up, st.tip].map(v => v.toFixed(3)).join() + (st.fill > 0 && st.up < 1 ? (t * 20 | 0) : '');
+    const key = [st.out, st.fill, st.up, st.tip].map(v => v.toFixed(3)).join() + (st.fill > 0 && st.up < 1 || st.dent > .01 ? (t * 30 | 0) : '');
     if (key === last) return; last = key;
     const a = st.tip * Math.PI / 2; rig.position.set(.95, 0, 0); rig.rotation.z = -a; basket.position.x = -.95;
     const ca = Math.cos(a), sa = Math.sin(a), rx = .95 + (-.95 * ca + MOUTH_Y * sa), ry = .95 * sa + MOUTH_Y * ca;   // where the mouth is
@@ -92,6 +92,7 @@ export function makeBalloon(scene) {
       let x = X * lerp(flat, 1, st.up * st.fill), y = Y * len, z = Z * wide * lerp(.25, 1, st.out);
       const flap = slack * v * Math.sin(Y * .9 + Z * .7 + t * 5) + loose * .13 * v * Math.sin(Y * 2.3 + Z * 1.7);
       x += flap;
+      if (st.dent > .01 && v > .8) y -= st.dent * smooth(.8, 1, v) * (2.3 + .5 * Math.sin(t * 21 + Z));   // a fast climb pushes the crown in
       let wx = rx + x * cb + y * sb, wy = ry - x * sb + y * cb;
       const floor = .07 + (st.up < 1 ? .10 * Math.max(0, Math.sin(Y * 1.9 + Z * 1.3)) * (1 - st.up) + (X < 0 ? .02 : .0) : 0) + ground(wx, z);
       if (wy < floor) wy = floor;

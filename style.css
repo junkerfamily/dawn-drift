@@ -67,6 +67,18 @@ button:disabled{opacity:.45;cursor:default}
 .bar u{position:absolute;top:0;bottom:0;left:0;background:#ef6a1c;border-radius:5px}
 .bar.mid::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;background:var(--ink)}
 .bar s{position:absolute;top:0;bottom:0;width:4px;background:var(--ink)}
+.bar.zone{height:15px;border-radius:8px;overflow:visible}
+.bar.zone s{width:6px;margin-left:-3px;top:-4px;bottom:-4px;border-radius:3px;box-shadow:0 0 0 2px var(--paper);transition:left .12s linear}
+.bar.zone u{width:2px;border-radius:0;background:rgba(42,26,53,.55)}
+.g small{grid-column:1/-1;display:flex;justify-content:space-between;font-size:12px;line-height:1.2;color:var(--soft);margin-top:5px}.g em{font-style:normal}
+.g.care,.g.over{border-radius:10px;margin:-3px -9px;padding:3px 9px}
+.g.care{background:#fff0c9}
+.slim{display:none}
+.g strong{font-variant-numeric:tabular-nums;color:var(--ink)}.g.over strong{color:#fff}
+.g.over.fuel .bar u{background:var(--sun)}
+.g.over{background:#a82412;color:#fff}.g.over span,.g.over i,.g.over small{color:#fff}.g.over span{font-weight:700}
+#danger{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .35s;box-shadow:inset 0 0 110px 18px rgba(214,58,34,.75)}
+#danger.on{opacity:1}
 .fuel .bar u{background:var(--sky)}
 #nav{position:fixed;right:18px;top:74px;display:flex;overflow:hidden}
 #map{width:180px;height:252px}#ladder{width:102px;height:252px;border-left:1px solid var(--line)}
@@ -77,6 +89,7 @@ button:disabled{opacity:.45;cursor:default}
 #controls b{font-weight:900;font-size:19px}#controls small{font-size:13px;color:var(--soft)}
 #controls #burn{width:178px;height:104px;background:#ff8a2a}#burn b{font-size:32px!important}#controls #burn small{color:var(--ink)}
 #controls #burn.held{background:var(--sun);transform:translateY(3px)}
+#controls #burn.off{background:#d9d2da;transform:none}
 #controls #vent.held,#controls [aria-pressed=true]{background:#bfe0f2}
 #controls #brace{background:#d8f0cf}
 #tools{position:fixed;right:18px;top:18px;display:flex;gap:8px}
@@ -93,16 +106,19 @@ dialog ul{padding-left:20px;margin:14px 0 20px;display:grid;gap:8px}
 #log h2{font-size:34px}
 #log dl{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 18px;margin:18px 0}
 #log dt{font-size:14px;color:var(--soft)}#log dd{margin:0;font-size:24px;font-weight:900;line-height:1.1}
+#log .notes{margin:0 0 14px}#log dd.over{color:#b32a14}
 #log .seen{margin:0 0 18px;padding-top:14px;border-top:2px solid var(--line)}
+@media(max-width:1200px){body:not(.on-ground) #toasts{bottom:150px}}
 @media(max-width:1020px){#coach{top:74px;left:230px;right:318px;width:auto;min-width:0;transform:none;font-size:16px;padding:10px 14px}}
 @media(max-width:760px){
   #tools{left:10px;right:10px;top:10px;gap:6px}#tools button{flex:1;padding:4px 4px;font-size:14px}
   #gauges{left:10px;right:10px;top:62px;width:auto;grid-template-columns:.9fr 1fr 1.1fr .8fr;gap:10px;padding:8px 12px}
   .g{grid-template-columns:auto 1fr;align-content:start}.g b,.g:first-child b{font-size:23px}.g span{font-size:13px;white-space:nowrap}.g i{font-size:13px}
-  #nav{right:10px;top:146px}#map{width:112px;height:157px}#ladder{width:64px;height:157px}
-  #coach{top:146px;left:10px;right:196px;font-size:15px;line-height:1.25;text-align:left}
+  .g small{display:none}.wide{display:none}.slim{display:inline}.g.fuel small{display:block;margin-top:3px;white-space:nowrap}.fuel .bar{height:5px;margin-top:3px}.g.care,.g.over{margin:-4px -5px;padding:4px 5px}
+  #nav{right:10px;top:158px}#map{width:112px;height:157px}#ladder{width:64px;height:157px}
+  #coach{top:158px;left:10px;right:196px;font-size:15px;line-height:1.25;text-align:left}
   #controls{left:10px;right:10px;transform:none;gap:8px;justify-content:center;flex-wrap:wrap-reverse}#controls button{flex:1;height:72px}#controls #burn{flex:1.5;height:92px;width:auto}#controls #brace{flex:0 0 100%;height:52px;order:5}
-  #controls b{font-size:17px}#toasts{left:10px;bottom:190px}.on-ground #toasts{top:64px}
+  #controls b{font-size:17px}body #toasts,body:not(.on-ground) #toasts{left:10px;bottom:190px}body.on-ground #toasts{top:64px;bottom:auto}
   #card{left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));width:auto;padding:14px 16px 16px;gap:9px;max-height:62%}
   #title{bottom:24px}#title p{font-size:17px}#log dl{grid-template-columns:1fr 1fr}
 }

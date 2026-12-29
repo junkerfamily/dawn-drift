@@ -15,6 +15,7 @@
 <body class="is-title">
 <canvas id="view" aria-label="A hot air balloon over farmland at sunrise"></canvas>
 <div id="fade"></div>
+<div id="danger"></div>
 
 <main id="title">
   <h1>Dawn Drift</h1>
@@ -34,9 +35,9 @@
 <div id="hud" hidden>
   <section id="gauges" class="panel" aria-label="Instruments">
     <div class="g"><span>Height</span><b id="gAlt">0</b><i>ft</i></div>
-    <div class="g"><span id="gVsL">Level</span><b id="gVs">0</b><i>ft/min</i><div class="bar mid"><u id="gVsBar"></u></div></div>
-    <div class="g"><span>Air at the top</span><b id="gT">0</b><i>°F</i><div class="bar"><u id="gTBar"></u><s id="gTLvl" title="Hot enough to float level"></s></div></div>
-    <div class="g fuel"><span>Propane</span><div class="bar"><u id="gF0"></u></div><div class="bar"><u id="gF1"></u></div></div>
+    <div class="g" id="gVsBox"><span id="gVsL">Level</span><b id="gVs">0</b><i>ft/min</i><div class="bar zone" id="gVsBar"><s id="gVsN"></s></div><small><em>Down</em><em>Up</em></small></div>
+    <div class="g" id="gTBox"><span id="gTL">Air at the top</span><b id="gT">0</b><i>°F</i><div class="bar zone" id="gTZone"><u id="gTLvl"></u><s id="gTN"></s></div><small id="gTKey"><em>Thin line: floats level</em></small></div>
+    <div class="g fuel" id="gFBox"><span id="gFL">Propane</span><b id="gF">24.0</b><i>gal</i><div class="bar"><u id="gF0"></u></div><div class="bar"><u id="gF1"></u></div><small><em><strong id="gFT">8:53</strong> <em class="wide">of burning</em><em class="slim">left</em></em></small></div>
   </section>
   <section id="nav" class="panel" aria-label="Map and wind">
     <canvas id="map" width="300" height="420"></canvas>
@@ -64,8 +65,10 @@
   <ul>
     <li><b>Burn</b> (hold Space) to rise. Heat takes several seconds to reach the top, so use short burns and wait.</li>
     <li><b>Do nothing</b> and the air cools and you sink. That's the normal way down.</li>
-    <li><b>Vent</b> (hold V) drops you faster. Use it in short pulls, then hold it open once you're on the ground.</li>
+    <li><b>Vent</b> (hold V) drops you faster. Use short pulls, three seconds at most, then hold it open once you're on the ground.</li>
     <li><b>Steer with height.</b> The wind blows a different way at each level. Low takes you left, high takes you right.</li>
+    <li><b>Keep the needles in the green.</b> Over 1,000 ft/min up spills your heat, and 250°F cooks the fabric. The safe drop gets slower as you near the ground, because a burn needs time to catch you.</li>
+    <li><b>Watch the propane.</b> The time shown is how long the burner can stay lit. It goes yellow on your second tank and red with a minute of burning left, so start looking for a field on yellow.</li>
     <li><b>Stay level</b> (H) lets your co-pilot work the burner while you look around.</li>
     <li>Drag to look around. C switches between the basket and the outside, F speeds up time.</li>
     <li>Fields with a <b>white cross</b> have a farmer who said yes. Stay out of standing corn, and go over power lines, never under.</li>
